@@ -2,7 +2,8 @@
 
 国科微 **Goke GK6323V100C** 机顶盒 SoC 的 **AArch64 主线 Linux 6.18.y** 开源适配项目，与海思 Hi3798CV200 / Hi3798MV310、晨星 MSO9385 共用统一 6.18.y 内核树与开源媒体栈，面向通用 Debian 13 ARM64 系统（原 6.12.y 文档与配置已迁移升级至 6.18.y）。
 
-- **固件与内核更新包**：[Releases](https://github.com/HiSilicon-Development/firmware/releases)
+- **完整线刷包**：[Releases](https://github.com/HiSilicon-Development/firmware/releases/latest)
+- **在线升级（APT 软件源）**：[repo](https://github.com/HiSilicon-Development/repo)（`linux-kernel-cm311-5s` 与对应头文件包）
 - **源码同步与编译**：[manifest](https://github.com/HiSilicon-Development/manifest) · [build](https://github.com/HiSilicon-Development/build)
 
 ---
@@ -30,16 +31,15 @@
 
 | 机型 | 内存 / 存储 | 在线更新 / 刷机方式 | 机型文档 |
 | --- | --- | --- | --- |
-| **中国移动 CM311-5S-ZG** | 2 GB DDR + 8-bit eMMC | HiTool 首次烧录 / `update-cm311-5s-*.tar.gz` 原地在线升级 | **[CM311-5S-ZG 机型与硬件文档](devices/CM311-5S-ZG.md)** |
+| **中国移动 CM311-5S-ZG** | 2 GB DDR + 8-bit eMMC | HiTool 线刷 / APT 在线升级 | **[CM311-5S-ZG 机型与硬件文档](devices/CM311-5S-ZG.md)** |
 
 ---
 
 ## 快速安装与编译
 
-### 已有系统在线升级内核
-1. 在 [Releases](https://github.com/HiSilicon-Development/firmware/releases) 下载 `update-cm311-5s-<ver>-<date>.tar.gz` 并核对 `SHA256SUMS`。
-2. 解压后先执行只读预检：`sudo sh update.sh --check`。
-3. 预检通过后执行安装：`sudo sh update.sh --reboot`（仅更新 `mmcblk0p4` 偏移 2 MiB 处的 `DTB + uImage` 与 `/lib/modules`，完整保留 `p1` Fastboot、`p3` `hwconfig` 及 `p4` 前 2 MiB 本机 BL31）。
+### 安装与升级
+- **首次刷机**：前往 [firmware Releases](https://github.com/HiSilicon-Development/firmware/releases/latest) 下载 `CM311-5S-ZG` 完整线刷包。
+- **已有系统升级**：前往 [repo](https://github.com/HiSilicon-Development/repo) 接入官方 APT 源后执行 `sudo apt update && sudo apt upgrade`。
 
 ### 从源码编译内核
 使用 [manifest](https://github.com/HiSilicon-Development/manifest) 同步源码后，在 [build](https://github.com/HiSilicon-Development/build) 目录执行：
