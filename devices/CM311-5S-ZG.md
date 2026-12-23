@@ -1,103 +1,106 @@
-# 中国移动 CM311-5S-ZG（GK6323V100C）
+# 中国移动 CM311-5S-ZG（GK6323V100C）机型硬件与刷机文档
 
-本文档记录基于国科微 **GK6323V100C** 的 **中国移动 CM311-5S-ZG** 在 **Linux 6.18.y** 上的板级硬件规格、保留内存布局、子系统支持现状、在线升级说明与设备树节点映射。
+本文档记录 **中国移动 CM311-5S-ZG**（国科微 GK6323V100C）的主板硬件参数、内存与分区布局、驱动支持现状、HiTool 线刷与在线升级说明。
 
-- 芯片基础规格与 SoC 物理地址表见 [README](../README.md)。
-- 硬件视频编解码、图像硬解与 FFmpeg 9.1 用法见 [HiVXE 2.0 媒体文档（GK6323V100C 章节）](https://github.com/HiSilicon-Development/HiVXE-2.0#gk6323v100c)。
+返回芯片总览：[GK6323V100C README](../README.md) · 编解码说明：[HiVXE 2.0（GK6323V100C 章节）](https://github.com/HiSilicon-Development/HiVXE-2.0#gk6323v100c)
 
 ---
 
-## 板级硬件规格
+## 1. 盒子硬件参数
 
-| 项目 | CM311-5S-ZG 配置 |
+| 项目 | CM311-5S-ZG 硬件配置 |
 | --- | --- |
-| **机型标识** | `China Mobile CM311-5S-ZG`（`chinamobile,cm311-5s-zg`） |
-| **设备树 / 内核配置** | `arch/arm64/boot/dts/goke/gk6323v100c-cm311-5s.dtb` / `cm311_5s_defconfig` |
-| **SoC / CPU** | 国科微 GK6323V100C，4 × Arm Cortex-A55（400 / 600 / 800 / 1200 MHz DVFS） |
-| **GPU** | Arm Mali-450（`lima` 开源驱动，200–675 MHz 六档 OPP） |
-| **内存** | 2 GiB DDR（原厂固件向 Linux 暴露 1792 MiB：`0x00000000..0x6fffffff`） |
-| **存储** | 板载 8-bit 不可移除 eMMC（`mmc0`） |
-| **有线网络** | 10/100 Mb/s 以太网（`hisi_femac` + 片内 EPHY，MDIO 地址 2，`mii` 模式） |
-| **无线接口** | 4-bit SDIO Wi-Fi 槽位（`mmc1`，`GPIO4_3` 低有效复位时序） |
-| **USB 接口** | USB 2.0 Host（OHCI + EHCI） |
-| **显示与音频** | HDMI 显示（`histb-vdp` + `histb-hdmi`）；HDMI 音频与 S/PDIF TX（`histb-aiao` + `CM311-5S-HDMI` `simple-audio-card`） |
-| **人机与调试** | 红外接收（`ir-hix5hd2`）、绿/红双色状态灯（`GPIO5_4` 电源绿灯、`GPIO5_0` 状态红灯）、`UART0`（`ttyAMA0` 115200 8N1） |
+| **设备树 / 内核配置** | `gk6323v100c-cm311-5s.dtb` / `cm311_5s_defconfig` |
+| **处理器** | 国科微 GK6323V100C，四核 Arm Cortex-A55（400–1400 MHz DVFS） |
+| **3D GPU** | Arm Mali-450（主线 `lima` 开源驱动，200–675 MHz 六档调频） |
+| **内存** | 2 GB DDR（原厂安全引导向 Linux 开放 1792 MiB：`0x00000000..0x6fffffff`） |
+| **内置存储** | 8 GB 8-bit 不可移除 eMMC（200 MHz HS200 / DDR52） |
+| **有线网络** | 10/100 Mb/s 以太网（`hisi_femac` + 片内 EPHY，MDIO 地址 2） |
+| **无线接口** | 4-bit SDIO 50 MHz 高速 Wi-Fi 槽位（`GPIO4_3` 复位；按批次焊接无线模块） |
+| **USB 接口** | 2 × 外置 USB 2.0 Host（片内 OHCI + EHCI） |
+| **显示输出** | HDMI 2.0（最高 4K60 10-bit HDR10/HLG，4 物理图层 + Q9 缩放 + 画质增强） |
+| **音频输出** | HDMI 音频（含多声道 LPCM / IEC 61937 / HBR 透传）+ 模拟立体声（Tianlai V730）+ S/PDIF TX，支持并发输出与硬件数字音量 |
+| **指示灯与 IR** | 前面板绿灯（`GPIO5_4` 电源）、红灯（`GPIO5_0` 状态）、红外接收（LIRC / NEC） |
+| **调试串口** | `UART0`（`/dev/ttyAMA0`，115200 8N1） |
 
 ---
 
-## 保留内存与媒体 CMA 布局
+## 2. 内存与 eMMC 分区布局
 
-`gk6323v100c-cm311-5s.dts` 在 1792 MiB 可见物理内存中配置了以下保留区域：
+### 保留内存（总可见内存 1792 MiB）
 
-| 节点名 | 物理地址范围 | 容量与属性 | 用途 |
+| 区域 | 物理地址范围 | 容量与属性 | 用途 |
 | --- | --- | --- | --- |
-| `handoff@0` | `0x00000000..0x00000fff` | 4 KiB，`no-map` | 保留 U-Boot 发布的 BL31 参数指针页 |
-| `bl31@8020000` | `0x08020000..0x0821ffff` | 2 MiB，`no-map` | 保留原厂 EL3 / BL31 驻留内存窗口 |
-| `media-smmu@30000000` | `0x30000000..0x47ffffff` | 384 MiB，`reusable` 默认 CMA | 供 `gk-vdec`、`histb-vpss`、`histb-venc` 及 DRM/KMS 共享（支持 1080p Main10 与 4K 硬解，空闲时可供系统页缓存复用） |
+| `handoff@0` | `0x00000000..0x00000fff` | 4 KiB（独占） | 启动参数传递页 |
+| `bl31@8020000` | `0x08020000..0x0821ffff` | 2 MiB（独占） | 开源 TF-A BL31 驻留内存 |
+| `media-smmu@30000000` | `0x30000000..0x47ffffff` | 384 MiB（可复用默认 CMA） | 供 `gk-vdec`、`histb-vpss`、`histb-venc`、`histb-tde` 与 DRM 显示共享（空闲时归还系统） |
+
+### 统一 5 分区 eMMC 布局
+
+| 分区 | 名称 | 起始偏移 | 容量 | 说明 |
+| --- | --- | ---: | ---: | --- |
+| `mmcblk0p1` | `fastboot` | `0 MiB` | `1 MiB` | 原厂一级引导 |
+| `mmcblk0p2` | `bootargs` | `1 MiB` | `1 MiB` | U-Boot 启动环境变量 |
+| `mmcblk0p3` | `hwconfig` | `2 MiB` | `1 MiB` | 本机 MAC / 序列号等身份参数（**刷机时请勿覆盖**） |
+| `mmcblk0p4` | `kernel` | `3 MiB` | `16 MiB` | 64 位 Linux 内核 + DTB + 开源 TF-A BL31 单体启动镜像 |
+| `mmcblk0p5` | `rootfs` | `19 MiB` | 剩余全部 | Debian 13 ARM64 根文件系统（卷标 `CM311_ROOTFS`，首次开机自动扩容） |
 
 ---
 
-## Linux 6.18.y 子系统适配现状
+## 3. 子系统适配状态一览
 
-| 子系统 | 设备树节点 / 驱动模块 | 状态 | 说明 |
+| 子系统 | 内核驱动 | 状态 | 说明 |
 | --- | --- | :---: | --- |
-| **CPU 与多核启动** | `cpu@0..3`、`psci`（SMC） | ✅ | 四核 Cortex-A55，400–1200 MHz DVFS（`cpufreq-dt`） |
-| **OTP 校准与调压** | `efuse@f8ab0000`、`power-controller@f8a2301c` | ✅ | 读取片内 OTP 校准值（`hi3798mv310-otp`），PWM 调压器为 CPU/GPU 联合投票调压 |
-| **温控与看门狗** | `thermal-sensor@f8a23028`、`watchdog@f8a2c000` | ✅ | `hisi_thermal`（95°C 触发 CPU/GPU 被动降频，120°C 临界保护关机）；`sp805-wdt` 看门狗 |
-| **3D GPU** | `gpu@f9200000`（`lima.ko`） | ✅ | Mali-450，开源 `lima` DRM 驱动，200–675 MHz OPP |
-| **显示与 HDMI** | `display-controller@f8cc0000`、`hdmi@f8ce0000` | ✅ | `histb-vdp` + `histb-hdmi` DRM/KMS 输出及 Framebuffer 控制台 |
-| **HDMI 音频与 S/PDIF** | `audio-controller@f8cd0000`、`sound`（`CM311-5S-HDMI`） | ✅ | `snd-soc-hi3798cv200-aiao` + `simple-audio-card`（AIAO DAI 2 接入 HDMI，同时配置 S/PDIF TX） |
-| **硬件视频解码** | `video-decoder@f8c30000`（`gk-vdec.ko`） | ✅ | 独立 VDH V5R7B5 / VFMW v6.2 驱动，支持 H.264、HEVC（8/10-bit）、VP9（8/10-bit）、MPEG-2、VP8、AVS/AVS+、AVS2（8/10-bit）；详情见 [HiVXE 文档](https://github.com/HiSilicon-Development/HiVXE-2.0#gk6323v100c) |
-| **硬件视频编码** | `video-codec@f8c80000`（`histb-venc.ko`） | ✅ | V500 后端，支持 H.264 与 HEVC Main（8-bit `NV12M`/`NV21M`） |
-| **图像硬解与后处理** | `jpeg-decoder@f8c40000`、`png-decoder@f8c70000`、`vpss@f8cb0000` | ✅ | `histb-jpgd`、`histb-png`、`histb-vpss`（基础线性缩放与偶数对齐裁剪） |
-| **板载 eMMC** | `mmc@f9830000`（`dw_mmc-hi3798mv200`） | ✅ | 8-bit 不可移除 eMMC |
-| **百兆以太网** | `ethernet@f9c30000`（`hisi_femac`） | ✅ | 10/100 Mb/s MAC + 片内 EPHY |
-| **USB 2.0** | `phy@f9865000`、`ohci@f9880000`、`ehci@f9890000` | ✅ | `phy-hi3798mv310-usb2` + 通用 OHCI/EHCI，支持外接存储与外设 |
-| **SDIO Wi-Fi 槽位** | `mmc@f9c40000`（`mmc-pwrseq-simple`，`GPIO4_3` 复位） | 🟨 | SDIO 总线与上电复位时序已就绪（含 `btmtksdio` 兼容补丁）；需按具体板载无线芯片配套驱动与固件 |
-| **串口 / GPIO / LED / 红外** | `uart0`、`gpio4/5`、`leds`、`ir@f8001000` | ✅ | `ttyAMA0`（115200 8N1）、双色 GPIO LED、`ir-hix5hd2`（LIRC / NEC） |
-| **CVBS 复合输出** | — | ❌ | 尚未在当前设备树中启用 |
-| **系统休眠 / CPUIdle** | — | ❌ | 当前配置未启用 `CONFIG_SUSPEND` 与 `CONFIG_CPU_IDLE` |
-| **NAND 闪存** | `gkfmc100` | ❌ | CM311-5S-ZG 使用 eMMC，未适配 NAND 机型 |
+| **CPU / 调压 / 温控** | `cpufreq-dt`、`hi3798mv310-regulator`、`hisi_thermal` | ✅ | 四核 Cortex-A55 400–1400 MHz DVFS，OTP 校准 + PWM 调压，95°C 降频 / 120°C 关机保护 |
+| **3D GPU** | `lima` | ✅ | Mali-450，200–675 MHz 六档调频 |
+| **HDMI 显示与 HDR** | `histb-vdp`、`histb-hdmi-mv310` | ✅ | 4K60 10-bit YUV420、`HT10`/`P010` 零拷贝、6 档 `HIHDR_V`、GHDR 图形叠加、锐化/ACC/ACM 画质调节 |
+| **音频（HDMI / 模拟 / 光纤）** | `hi3798cv200-aiao`、`hi3798cv200-tianlai` | ✅ | 三路并发输出、硬件数字音量、HDMI 多声道与 HBR 透传 |
+| **视频硬解 / 硬编 / 后处理 / 2D** | `gk-vdec`、`histb-venc`、`histb-vpss`、`histb-jpgd`、`histb-png`、`histb-tde` | ✅ | 4K60 HEVC/AVS2/VP9 10-bit 硬解、1080p H.264/HEVC 硬编、VPSS 4K/10-bit/TNR/SNR/DB/MCDI、TDE 2D 拷贝裁剪；无需外部视频固件 |
+| **加解密 / 随机数 / 解复用** | `histb-spacc`、`histb-rng`、`histb-dmx` | ✅ | SPACC 对称/哈希加速、硬件真随机数 `/dev/hwrng`、Demux RAM 注入与多算法解扰 |
+| **eMMC / 百兆网卡 / USB / 红外 / GPIO** | `dw_mmc-hi3798mv200`、`hisi_femac`、`ohci/ehci`、`ir-hix5hd2` | ✅ | eMMC 200 MHz HS200、百兆有线、USB 2.0、I2C0..2、GPIO0..8、双色 LED、SP805 看门狗 |
+| **SDIO Wi-Fi 槽位** | `dw_mmc-hi3798mv200`（`mmc1`） | 🟨 | 50 MHz 高速总线与 `GPIO4_3` 上电复位已就绪；不同代工批次无线芯片不同，需按实板芯片安装对应固件/驱动 |
+| **CVBS 复合输出 / 系统深睡** | — | ❌ | 聚焦 HDMI 数字输出；当前定制 BL31 不支持挂起深睡 |
 
 ---
 
-## 在线内核升级与分区保护说明
+## 4. 刷机与日常升级
 
-CM311-5S-ZG 使用紧凑 eMMC 分区布局并通过 `update-cm311-5s-<ver>-<date>.tar.gz` 实现原地在线更新：
+### HiTool 首次完整线刷
+1. 前往 [firmware Releases](https://github.com/HiSilicon-Development/firmware/releases/latest) 下载 `CM311-5S-ZG` 完整线刷包并解压。
+2. 线刷前建议使用包内 `cm311-5s-idgen.exe` 生成或提前备份本机 `hwconfig.img`。
+3. 在 HiTool 中选择 `eMMC` 烧录：
+   - **必须关闭**“自动更新 bootargs 中分区表信息”。
+   - 已有 `hwconfig` 时导入 `full.xml`（保留原机 MAC/SN）；需写入自建身份时使用 `first-flash-with-hwconfig.xml`。
+4. 烧录完成后重启，首次开机自动扩容根分区、继承网卡 MAC 并生成 SSH 主机密钥。
 
-- **写入范围**：仅更新 `mmcblk0p4` 偏移 `2 MiB` 处的 `DTB + kernel.uImage` 载荷与 `/lib/modules/<release>`。
-- **保留分区**：不触碰 `mmcblk0p1`（原厂 Fastboot）、`mmcblk0p3`（`hwconfig` 本机参数）、`mmcblk0p4` 前 `2 MiB`（本机原厂 BL31）及分区末扇区记录。
-- **推荐流程**：
-  ```bash
-  tar -xf update-cm311-5s-*.tar.gz
-  cd update-cm311-5s-*
-  sudo sh update.sh --check
-  sudo sh update.sh --reboot
-  ```
+### 已有系统在线升级
+接入 [repo](https://github.com/HiSilicon-Development/repo) 官方 APT 软件源后直接升级：
+
+```bash
+sudo apt update && sudo apt upgrade
+```
 
 ---
 
-## 板级节点树
+## 5. 板级硬件连接拓扑
 
 ```text
-/
-|-- leds ----------------------------------> GPIO5_4 (green power), GPIO5_0 (red status)
-|-- mmc-pwrseq ----------------------------> GPIO4_3 (SDIO Wi-Fi reset)
-|-- sound ---------------------------------> CM311-5S-HDMI（aiao[2] <-> hdmi）
-`-- soc
-    |-- mmc@f9830000 ----------------------> /dev/mmcblk0（8-bit eMMC）
-    |-- mmc@f9c40000 ----------------------> SDIO Wi-Fi 槽位（4-bit）
-    |-- ethernet@f9c30000/ethernet-phy@2 --> eth0（10/100 Mb/s FEMAC + 片内 EPHY）
-    |-- gpu@f9200000 ----------------------> Mali-450 /dev/dri/renderD128（lima）
-    |-- display-controller@f8cc0000 -------> /dev/dri/cardN（histb-vdp）
-    |-- audio-controller@f8cd0000 ---------> ALSA PCM / S/PDIF（histb-aiao）
-    |-- hdmi@f8ce0000 ---------------------> cardN-HDMI-A-1（histb-hdmi）
-    |-- video-decoder@f8c30000 ------------> gk-vdec /dev/videoN, /dev/mediaN
-    |-- video-codec@f8c80000 --------------> histb-venc /dev/videoN
-    |-- video-post-processing@f8cb0000 ----> histb-vpss /dev/videoN
-    |-- jpeg-decoder@f8c40000 / png@f8c70000 -> histb-jpgd / histb-png /dev/videoN
-    |-- serial@f8b00000 -------------------> /dev/ttyAMA0（115200 8N1 控制台）
-    |-- ir@f8001000 -----------------------> /dev/lirc0
-    |-- watchdog@f8a2c000 -----------------> /dev/watchdog0
-    `-- usb@f9880000 / usb@f9890000 -------> USB 2.0 OHCI / EHCI Root Hubs
+CM311-5S-ZG（GK6323V100C）
+├── 显示与音频
+│   ├── HDMI 2.0（4K60 10-bit HDR）<── histb-vdp + histb-hdmi-mv310
+│   ├── HDMI 音频 / S/PDIF TX      <── aiao[2] + spdif-tx
+│   └── 模拟音频（AV 孔）          <── aiao[0] + Tianlai V730 DAC
+├── 媒体与图形
+│   ├── Mali-450 GPU               ──> /dev/dri/renderD128（lima）
+│   ├── gk-vdec / histb-venc       ──> 视频硬解与硬编（V4L2）
+│   └── histb-vpss / jpgd / png / tde ──> 去隔行、缩放、图像硬解与 2D 加速
+├── 存储与通信
+│   ├── eMMC（8-bit HS200）        ──> /dev/mmcblk0
+│   ├── SDIO 槽位（4-bit 50 MHz）  ──> mmc1（GPIO4_3 复位）
+│   ├── 百兆网口（片内 EPHY）      ──> eth0
+│   └── USB 2.0 Host               ──> OHCI / EHCI
+└── 控制与调试
+    ├── 调试串口 UART0             ──> /dev/ttyAMA0（115200 8N1）
+    ├── 红外接收                   ──> /dev/lirc0
+    └── 电源绿灯 / 状态红灯        ──> GPIO5_4 / GPIO5_0
 ```
